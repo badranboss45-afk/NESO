@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام إدارة قواعد بيانات الترع والمجاري المائية</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #f1f5f9;
+    }
+    .table-header-group th {
+      border: 1px solid #cbd5e1;
+    }
+    .table-cell {
+      border: 1px solid #e2e8f0;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+  <!-- الشريط العلوي -->
+  <header class="bg-gradient-to-l from-sky-900 via-sky-800 to-teal-800 text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="bg-white/15 p-2.5 rounded-xl backdrop-blur-sm border border-white/20">
+          <svg class="w-7 h-7 text-sky-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg md:text-xl font-extrabold tracking-wide">قاعدة بيانات الترع والمجاري المائية</h1>
+          <p class="text-xs text-sky-200">النموذج الهندسي القياسي لحصر المجاري المائية والأعمال الصناعية ونزع الملكية</p>
+        </div>
+      </div>
+
+      <!-- أزرار الإجراءات السريعة -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openCanalModal()" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm px-4 py-2 rounded-lg shadow transition flex items-center gap-1.5">
+          <span>+ إضافة مجرى مائي</span>
+        </button>
+
+        <label class="bg-white/15 hover:bg-white/25 text-white font-semibold text-sm px-3.5 py-2 rounded-lg cursor-pointer transition border border-white/20 flex items-center gap-1.5">
+          <span>استيراد Excel</span>
+          <input type="file" id="excelInput" accept=".xlsx,.xls" class="hidden" onchange="importExcel(event)" />
+        </label>
+
+        <button onclick="exportExcel()" class="bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm px-3.5 py-2 rounded-lg transition border border-sky-400/30">
+          تصدير Excel (.xlsx)
+        </button>
+
+        <button onclick="exportSQL()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-sm px-3.5 py-2 rounded-lg transition border border-slate-600">
+          تصدير SQL
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1600px] mx-auto px-4 py-6 space-y-6">
+
+    <!-- بطاقات الإحصائيات الهندسية -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs font-semibold text-slate-500">إجمالي عدد الترع والمجاري</div>
+        <div id="statCanals" class="text-2xl font-extrabold text-sky-900 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">مجرى مائي مسجل</div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs font-semibold text-slate-500">إجمالي الأطوال (كم)</div>
+        <div id="statLength" class="text-2xl font-extrabold text-teal-700 mt-1">0.00</div>
+        <div class="text-[11px] text-slate-400 mt-1">كيلومتر طولي</div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs font-semibold text-slate-500">إجمالي الزمام المخدوم</div>
+        <div id="statZmam" class="text-2xl font-extrabold text-emerald-700 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">فدان</div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs font-semibold text-slate-500">إجمالي التصرف المائي</div>
+        <div id="statDischarge" class="text-2xl font-extrabold text-indigo-700 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">م³ / يوم (محسوب تلقائياً)</div>
+      </div>
+
+      <div class="bg-white rounded-xl p-4 shadow-sm border border-slate-200">
+        <div class="text-xs font-semibold text-slate-500">عدد الأعمال الصناعية</div>
+        <div id="statStructures" class="text-2xl font-extrabold text-amber-600 mt-1">0</div>
+        <div class="text-[11px] text-slate-400 mt-1">كوبري / قنطرة / سحارة / هدار</div>
+      </div>
+    </section>
+
+    <!-- شريط البحث والتصفية -->
+    <section class="bg-white rounded-xl p-4 shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-3 flex-1 min-w-[280px]">
+        <div class="relative flex-1 max-w-md">
+          <input type="text" id="searchInput" oninput="renderTable()" placeholder="ابحث باسم المجرى، الرقم، أو نوع العمل الصناعي..."
+            class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-600" />
+        </div>
+
+        <select id="districtFilter" onchange="renderTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-600">
+          <option value="ALL">جميع هندسات الري</option>
+        </select>
+
+        <select id="rotationFilter" onchange="renderTable()" class="bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-sky-600">
+          <option value="ALL">جميع المناوبات</option>
+          <option value="ثنائية">مناوبة ثنائية</option>
+          <option value="ثلاثية">مناوبة ثلاثية</option>
+          <option value="مستمرة">مستمرة</option>
+        </select>
+      </div>
+
+      <div class="flex items-center gap-2 text-xs">
+        <button onclick="resetSampleData()" class="text-slate-500 hover:text-rose-600 underline px-2 py-1">
+          استعادة البيانات التجريبية (هندسة ري أبنوب)
+        </button>
+      </div>
+    </section>
+
+    <!-- الجدول الهندسي القياسي برؤوس مدمجة -->
+    <section class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-xs text-center border-collapse">
+          <thead class="table-header-group bg-sky-950 text-white font-bold">
+            <tr>
+              <th rowspan="2" class="p-2.5 w-14">رقم</th>
+              <th rowspan="2" class="p-2.5 min-w-[160px]">اسم المجرى وهندسة الري</th>
+              <th rowspan="2" class="p-2.5 w-20">الطول الكلي<br><span class="text-[10px] font-normal text-sky-300">(كم)</span></th>
+              <th rowspan="2" class="p-2.5 w-24">الزمام<br><span class="text-[10px] font-normal text-sky-300">(فدان)</span></th>
+              <th colspan="3" class="p-2 bg-sky-900 text-sky-200">الأورنيك التصميمي</th>
+              <th rowspan="2" class="p-2.5 w-24">المناوبة</th>
+              <th rowspan="2" class="p-2.5 w-24">المقنن المائي<br><span class="text-[10px] font-normal text-sky-300">(م³/فدان/يوم)</span></th>
+              <th rowspan="2" class="p-2.5 w-28 bg-indigo-950 text-indigo-200">التصرف طبقاً للمقنن<br><span class="text-[10px] font-normal">(م³/يوم)</span></th>
+              <th colspan="3" class="p-2 bg-amber-900/90 text-amber-200">الأعمال الصناعية</th>
+              <th colspan="2" class="p-2 bg-teal-900 text-teal-200">نزع الملكية</th>
+              <th rowspan="2" class="p-2.5 w-28">إجراءات</th>
+            </tr>
+            <tr class="bg-slate-800 text-slate-100 text-[11px]">
+              <th class="p-2 w-20">عرض القاع (م)</th>
+              <th class="p-2 w-20">ميول جانبية</th>
+              <th class="p-2 w-24">منسوب القاع</th>
+              <th class="p-2 min-w-[130px]">نوع العمل</th>
+              <th class="p-2 w-20">الموقع (كم)</th>
+              <th class="p-2 w-24">حالة المنشأ</th>
+              <th class="p-2 w-24">بر أيمن</th>
+              <th class="p-2 w-24">بر أيسر</th>
+            </tr>
+          </thead>
+          <tbody id="canalsTableBody" class="divide-y divide-slate-200 text-slate-700">
+            <!-- يتم التعبئة ديناميكياً -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- نافذة إضافة / تعديل مجرى مائي -->
+  <div id="canalModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs hidden items-center justify-center z-50 p-4 overflow-y-auto">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto border border-slate-200">
+      <div class="bg-sky-900 text-white px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+        <h2 id="modalTitle" class="text-lg font-bold">إضافة مجرى مائي جديد</h2>
+        <button onclick="closeCanalModal()" class="text-white/80 hover:text-white text-2xl leading-none">&times;</button>
+      </div>
+
+      <form id="canalForm" onsubmit="saveCanal(event)" class="p-6 space-y-6">
+        <input type="hidden" id="editIndex" value="-1" />
+
+        <!-- البيانات الأساسية -->
+        <div>
+          <h3 class="text-sm font-bold text-sky-900 border-b pb-1.5 mb-3">1. البيانات الأساسية والهيدروليكية</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">رقم المجرى *</label>
+              <input type="text" id="f_id" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="مثال: 1" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">اسم المجرى *</label>
+              <input type="text" id="f_name" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="مثال: ترعة المعابدة" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">هندسة الري التابع لها *</label>
+              <input type="text" id="f_district" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="مثال: هندسة ري أبنوب" />
+            </div>
+
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">الطول الكلي (كم) *</label>
+              <input type="number" step="0.01" id="f_length" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="12.50" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">الزمام (فدان) *</label>
+              <input type="number" step="0.01" id="f_zmam" required oninput="updateCalculatedDischarge()" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="4500" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">نظام المناوبة</label>
+              <select id="f_rotation" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white">
+                <option value="ثنائية">ثنائية</option>
+                <option value="ثلاثية">ثلاثية</option>
+                <option value="مستمرة">مستمرة</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">المقنن المائي (م³/فدان/يوم) *</label>
+              <input type="number" step="0.01" id="f_duty" required oninput="updateCalculatedDischarge()" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="45" />
+            </div>
+            <div class="sm:col-span-2 bg-indigo-50 border border-indigo-200 rounded-lg p-2.5 flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-900">التصرف طبقاً للمقنن المائي (الزمام × المقنن):</span>
+              <span id="f_discharge_preview" class="text-base font-extrabold text-indigo-700">0 م³/يوم</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- الأورنيك التصميمي + رسم القطاع -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-center bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div class="lg:col-span-2 space-y-3">
+            <h3 class="text-sm font-bold text-sky-900 border-b pb-1">2. الأورنيك التصميمي</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">عرض القاع (م)</label>
+                <input type="number" step="0.1" id="f_bed_width" oninput="drawCrossSection()" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" placeholder="4.0" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">ميول جانبية (أفقي:رأسي)</label>
+                <input type="text" id="f_side_slope" oninput="drawCrossSection()" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" placeholder="1:1 أو 3:2" />
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-700 mb-1">منسوب القاع (م)</label>
+                <input type="text" id="f_bed_level" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white" placeholder="52.40" />
+              </div>
+            </div>
+          </div>
+
+          <!-- معاينة القطاع الهندسي SVG -->
+          <div class="bg-white rounded-lg border border-slate-200 p-2 text-center">
+            <div class="text-[11px] font-bold text-slate-500 mb-1">رسم تخطيطي للأورنيك التصميمي</div>
+            <svg id="crossSectionSvg" viewBox="0 0 240 110" class="w-full h-24 mx-auto"></svg>
+          </div>
+        </div>
+
+        <!-- نزع الملكية -->
+        <div>
+          <h3 class="text-sm font-bold text-teal-900 border-b pb-1.5 mb-3">3. بيانات نزع الملكية</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">بر أيمن</label>
+              <input type="text" id="f_right_bank" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="منزوع الملكية / جاري الحصر..." />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">بر أيسر</label>
+              <input type="text" id="f_left_bank" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="منزوع الملكية / لا يوجد..." />
+            </div>
+          </div>
+        </div>
+
+        <!-- الأعمال الصناعية (علاقة 1 إلى متعدد) -->
+        <div>
+          <div class="flex items-center justify-between border-b pb-1.5 mb-3">
+            <h3 class="text-sm font-bold text-amber-800">4. الأعمال الصناعية الواقعة على المجرى</h3>
+            <button type="button" onclick="addStructureRow()" class="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-3 py-1.5 rounded-lg">
+              + إضافة عمل صناعي
+            </button>
+          </div>
+          <div id="structuresContainer" class="space-y-2">
+            <!-- صفوف الأعمال الصناعية -->
+          </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-4 border-t">
+          <button type="button" onclick="closeCanalModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-sm font-semibold hover:bg-slate-50">
+            إلغاء
+          </button>
+          <button type="submit" class="px-6 py-2 rounded-lg bg-sky-800 hover:bg-sky-900 text-white text-sm font-bold shadow">
+            حفظ البيانات
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'egypt_irrigation_canals_db_v1';
+
+    // بيانات ابتدائية مطابقة لنموذج هندسة ري أبنوب
+    const defaultData = [
+      {
+        id: '1',
+        district: 'هندسة ري أبنوب',
+        name: 'ترعة المعابدة',
+        length: 14.5,
+        zmam: 6200,
+        bedWidth: 5.0,
+        sideSlope: '3:2',
+        bedLevel: '51.80',
+        rotation: 'ثنائية',
+        waterDuty: 45,
+        rightBank: 'منزوع الملكية بالكامل',
+        leftBank: 'منزوع الملكية بالكامل',
+        structures: [
+          { type: 'قنطرة فم المعابدة', km: '0.000', condition: 'جيدة' },
+          { type: 'كوبري خرساني', km: '4.250', condition: 'جيدة' },
+          { type: 'هدار نهاية', km: '14.500', condition: 'تحتاج صيانة' }
+        ]
+      },
+      {
+        id: '2',
+        district: 'هندسة ري أبنوب',
+        name: 'ترعة بني محمديات',
+        length: 9.8,
+        zmam: 3850,
+        bedWidth: 3.5,
+        sideSlope: '1:1',
+        bedLevel: '52.15',
+        rotation: 'ثلاثية',
+        waterDuty: 42,
+        rightBank: 'منزوع الملكية',
+        leftBank: 'جاري استكمال الإجراءات',
+        structures: [
+          { type: 'قنطرة حجز', km: '3.100', condition: 'جيدة' },
+          { type: 'سحارة أسفل مصرف', km: '6.700', condition: 'متوسطة' }
+        ]
+      },
+      {
+        id: '3',
+        district: 'هندسة ري الفتح',
+        name: 'ترعة الواسطى',
+        length: 11.2,
+        zmam: 4900,
+        bedWidth: 4.0,
+        sideSlope: '1:1',
+        bedLevel: '50.90',
+        rotation: 'ثنائية',
+        waterDuty: 45,
+        rightBank: 'منزوع الملكية',
+        leftBank: 'منزوع الملكية',
+        structures: [
+          { type: 'كوبري مشاة وسيارات', km: '2.400', condition: 'جيدة' }
+        ]
+      }
+    ];
+
+    let canalsData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || structuredClone(defaultData);
+
+    function persistData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(canalsData));
+      updateDistrictDropdown();
+      renderTable();
+    }
+
+    function resetSampleData() {
+      if (confirm('هل تريد استعادة البيانات التجريبية الافتراضية؟')) {
+        canalsData = structuredClone(defaultData);
+        persistData();
+      }
+    }
+
+    function updateDistrictDropdown() {
+      const select = document.getElementById('districtFilter');
+      const current = select.value;
+      const districts = [...new Set(canalsData.map(c => c.district).filter(Boolean))];
+      select.innerHTML = '<option value="ALL">جميع هندسات الري</option>' +
+        districts.map(d => `<option value="${d}">${d}</option>`).join('');
+      if (districts.includes(current)) select.value = current;
+    }
+
+    function renderTable() {
+      const search = document.getElementById('searchInput').value.trim().toLowerCase();
+      const district = document.getElementById('districtFilter').value;
+      const rotation = document.getElementById('rotationFilter').value;
+
+      const filtered = canalsData.filter(c => {
+        const matchDistrict = district === 'ALL' || c.district === district;
+        const matchRotation = rotation === 'ALL' || c.rotation === rotation;
+        const structText = (c.structures || []).map(s => `${s.type} ${s.km} ${s.condition}`).join(' ');
+        const fullText = `${c.id} ${c.name} ${c.district} ${structText}`.toLowerCase();
+        const matchSearch = !search || fullText.includes(search);
+        return matchDistrict && matchRotation && matchSearch;
+      });
+
+      // تحديث الإحصائيات
+      let totalLen = 0, totalZmam = 0, totalDis = 0, totalStructs = 0;
+      filtered.forEach(c => {
+        const len = parseFloat(c.length) || 0;
+        const zmam = parseFloat(c.zmam) || 0;
+        const duty = parseFloat(c.waterDuty) || 0;
+        totalLen += len;
+        totalZmam += zmam;
+        totalDis += (zmam * duty);
+        totalStructs += (c.structures ? c.structures.length : 0);
+      });
+
+      document.getElementById('statCanals').textContent = filtered.length;
+      document.getElementById('statLength').textContent = totalLen.toFixed(2);
+      document.getElementById('statZmam').textContent = totalZmam.toLocaleString('ar-EG');
+      document.getElementById('statDischarge').textContent = Math.round(totalDis).toLocaleString('ar-EG');
+      document.getElementById('statStructures').textContent = totalStructs;
+
+      const tbody = document.getElementById('canalsTableBody');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="16" class="p-8 text-slate-400 font-semibold">لا توجد سجلات مطابقة لبحثك الحالي.</td></tr>`;
+        return;
+      }
+
+      let html = '';
+      filtered.forEach((canal) => {
+        const realIndex = canalsData.indexOf(canal);
+        const discharge = ((parseFloat(canal.zmam) || 0) * (parseFloat(canal.waterDuty) || 0));
+        const structs = (canal.structures && canal.structures.length > 0)
+          ? canal.structures
+          : [{ type: '—', km: '—', condition: '—' }];
+        const span = structs.length;
+
+        structs.forEach((st, sIdx) => {
+          const badgeColor = st.condition === 'جيدة'
+            ? 'bg-emerald-100 text-emerald-800'
+            : st.condition === 'تحتاج صيانة'
+              ? 'bg-rose-100 text-rose-800'
+              : st.condition === 'متوسطة'
+                ? 'bg-amber-100 text-amber-800'
+                : 'text-slate-400';
+
+          html += `<tr class="hover:bg-sky-50/60 transition">`;
+          if (sIdx === 0) {
+            html += `
+              <td rowspan="${span}" class="table-cell p-2 font-bold text-sky-950 bg-slate-50/70">${canal.id}</td>
+              <td rowspan="${span}" class="table-cell p-2 text-right">
+                <div class="font-bold text-slate-900 text-sm">${canal.name}</div>
+                <div class="text-[11px] text-sky-700 font-semibold">${canal.district}</div>
+              </td>
+              <td rowspan="${span}" class="table-cell p-2 font-semibold">${canal.length}</td>
+              <td rowspan="${span}" class="table-cell p-2 font-semibold">${Number(canal.zmam).toLocaleString('ar-EG')}</td>
+              <td rowspan="${span}" class="table-cell p-2">${canal.bedWidth || '—'}</td>
+              <td rowspan="${span}" class="table-cell p-2" dir="ltr">${canal.sideSlope || '—'}</td>
+              <td rowspan="${span}" class="table-cell p-2">${canal.bedLevel || '—'}</td>
+              <td rowspan="${span}" class="table-cell p-2">
+                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-semibold">${canal.rotation}</span>
+              </td>
+              <td rowspan="${span}" class="table-cell p-2">${canal.waterDuty}</td>
+              <td rowspan="${span}" class="table-cell p-2 font-extrabold text-indigo-800 bg-indigo-50/40">
+                ${Math.round(discharge).toLocaleString('ar-EG')}
+              </td>
+            `;
+          }
+
+          html += `
+            <td class="table-cell p-2 font-semibold text-slate-800">${st.type}</td>
+            <td class="table-cell p-2 font-mono text-slate-600">${st.km}</td>
+            <td class="table-cell p-2">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold ${badgeColor}">${st.condition}</span>
+            </td>
+          `;
+
+          if (sIdx === 0) {
+            html += `
+              <td rowspan="${span}" class="table-cell p-2 text-[11px]">${canal.rightBank || '—'}</td>
+              <td rowspan="${span}" class="table-cell p-2 text-[11px]">${canal.leftBank || '—'}</td>
+              <td rowspan="${span}" class="table-cell p-2">
+                <div class="flex items-center justify-center gap-1.5">
+                  <button onclick="openCanalModal(${realIndex})" class="bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold px-2.5 py-1 rounded transition">تعديل</button>
+                  <button onclick="deleteCanal(${realIndex})" class="bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold px-2.5 py-1 rounded transition">حذف</button>
+                </div>
+              </td>
+            `;
+          }
+          html += `</tr>`;
+        });
+      });
+
+      tbody.innerHTML = html;
+    }
+
+    // إدارة نافذة الإضافة والتعديل
+    function openCanalModal(index = -1) {
+      document.getElementById('editIndex').value = index;
+      const container = document.getElementById('structuresContainer');
+      container.innerHTML = '';
+
+      if (index >= 0) {
+        const c = canalsData[index];
+        document.getElementById('modalTitle').textContent = `تعديل بيانات: ${c.name}`;
+        document.getElementById('f_id').value = c.id;
+        document.getElementById('f_name').value = c.name;
+        document.getElementById('f_district').value = c.district;
+        document.getElementById('f_length').value = c.length;
+        document.getElementById('f_zmam').value = c.zmam;
+        document.getElementById('f_rotation').value = c.rotation;
+        document.getElementById('f_duty').value = c.waterDuty;
+        document.getElementById('f_bed_width').value = c.bedWidth;
+        document.getElementById('f_side_slope').value = c.sideSlope;
+        document.getElementById('f_bed_level').value = c.bedLevel;
+        document.getElementById('f_right_bank').value = c.rightBank;
+        document.getElementById('f_left_bank').value = c.leftBank;
+
+        (c.structures || []).forEach(st => addStructureRow(st));
+      } else {
+        document.getElementById('modalTitle').textContent = 'إضافة مجرى مائي جديد';
+        document.getElementById('canalForm').reset();
+        document.getElementById('f_id').value = canalsData.length + 1;
+        document.getElementById('f_district').value = 'هندسة ري أبنوب';
+        document.getElementById('f_duty').value = 45;
+        addStructureRow();
+      }
+
+      updateCalculatedDischarge();
+      drawCrossSection();
+      document.getElementById('canalModal').classList.remove('hidden');
+      document.getElementById('canalModal').classList.add('flex');
+    }
+
+    function closeCanalModal() {
+      document.getElementById('canalModal').classList.add('hidden');
+      document.getElementById('canalModal').classList.remove('flex');
+    }
+
+    function addStructureRow(data = { type: '', km: '', condition: 'جيدة' }) {
+      const container = document.getElementById('structuresContainer');
+      const div = document.createElement('div');
+      div.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-amber-50/60 p-2.5 rounded-lg border border-amber-200 structure-row';
+      div.innerHTML = `
+        <div class="sm:col-span-5">
+          <input type="text" placeholder="نوع العمل (كوبري / قنطرة / سحارة...)" value="${data.type}"
+            class="st-type w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div class="sm:col-span-3">
+          <input type="text" placeholder="الموقع الكيلومتري (كم)" value="${data.km}"
+            class="st-km w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white" />
+        </div>
+        <div class="sm:col-span-3">
+          <select class="st-cond w-full border border-slate-300 rounded px-2.5 py-1.5 text-xs bg-white">
+            <option value="جيدة" ${data.condition === 'جيدة' ? 'selected' : ''}>جيدة</option>
+            <option value="متوسطة" ${data.condition === 'متوسطة' ? 'selected' : ''}>متوسطة</option>
+            <option value="تحتاج صيانة" ${data.condition === 'تحتاج صيانة' ? 'selected' : ''}>تحتاج صيانة</option>
+          </select>
+        </div>
+        <div class="sm:col-span-1 text-left">
+          <button type="button" onclick="this.closest('.structure-row').remove()" class="text-rose-600 hover:text-rose-800 font-bold text-xs px-2 py-1">حذف</button>
+        </div>
+      `;
+      container.appendChild(div);
+    }
+
+    function updateCalculatedDischarge() {
+      const zmam = parseFloat(document.getElementById('f_zmam').value) || 0;
+      const duty = parseFloat(document.getElementById('f_duty').value) || 0;
+      document.getElementById('f_discharge_preview').textContent = `${Math.round(zmam * duty).toLocaleString('ar-EG')} م³/يوم`;
+    }
+
+    function drawCrossSection() {
+      const svg = document.getElementById('crossSectionSvg');
+      const b = parseFloat(document.getElementById('f_bed_width').value) || 4;
+      const slopeStr = document.getElementById('f_side_slope').value || '1:1';
+      let z = 1;
+      if (slopeStr.includes(':')) {
+        const parts = slopeStr.split(':').map(Number);
+        if (parts[0] && parts[1]) z = parts[0] / parts[1];
+      }
+
+      const depth = 35;
+      const bedPx = Math.min(Math.max(b * 12, 36), 90);
+      const sideOffset = Math.min(Math.max(z * depth, 15), 55);
+      const cx = 120;
+      const yBottom = 85;
+      const yTop = yBottom - depth;
+
+      const xBL = cx - bedPx / 2;
+      const xBR = cx + bedPx / 2;
+      const xTL = xBL - sideOffset;
+      const xTR = xBR + sideOffset;
+
+      svg.innerHTML = `
+        <polygon points="${xTL+5},${yTop+8} ${xTR-5},${yTop+8} ${xBR},${yBottom} ${xBL},${yBottom}" fill="#bae6fd" opacity="0.85" />
+        <polyline points="${xTL-15},${yTop} ${xTL},${yTop} ${xBL},${yBottom} ${xBR},${yBottom} ${xTR},${yTop} ${xTR+15},${yTop}"
+          fill="none" stroke="#78350f" stroke-width="3" stroke-linecap="round" />
+        <line x1="${xBL}" y1="${yBottom+8}" x2="${xBR}" y2="${yBottom+8}" stroke="#0369a1" stroke-width="1.5" />
+        <text x="${cx}" y="${yBottom+19}" text-anchor="middle" font-size="10" fill="#0f172a" font-weight="bold">عرض القاع: ${b} م</text>
+        <text x="${xTR+2}" y="${yTop+22}" font-size="9" fill="#475569">${slopeStr}</text>
+      `;
+    }
+
+    function saveCanal(e) {
+      e.preventDefault();
+      const idx = parseInt(document.getElementById('editIndex').value, 10);
+      const structures = [];
+      document.querySelectorAll('.structure-row').forEach(row => {
+        const type = row.querySelector('.st-type').value.trim();
+        const km = row.querySelector('.st-km').value.trim();
+        const condition = row.querySelector('.st-cond').value;
+        if (type || km) structures.push({ type: type || 'عمل صناعي', km: km || '0.000', condition });
+      });
+
+      const record = {
+        id: document.getElementById('f_id').value.trim(),
+        name: document.getElementById('f_name').value.trim(),
+        district: document.getElementById('f_district').value.trim(),
+        length: parseFloat(document.getElementById('f_length').value) || 0,
+        zmam: parseFloat(document.getElementById('f_zmam').value) || 0,
+        rotation: document.getElementById('f_rotation').value,
+        waterDuty: parseFloat(document.getElementById('f_duty').value) || 0,
+        bedWidth: document.getElementById('f_bed_width').value.trim(),
+        sideSlope: document.getElementById('f_side_slope').value.trim(),
+        bedLevel: document.getElementById('f_bed_level').value.trim(),
+        rightBank: document.getElementById('f_right_bank').value.trim(),
+        leftBank: document.getElementById('f_left_bank').value.trim(),
+        structures
+      };
+
+      if (idx >= 0) canalsData[idx] = record;
+      else canalsData.push(record);
+
+      persistData();
+      closeCanalModal();
+    }
+
+    function deleteCanal(index) {
+      if (confirm(`هل أنت متأكد من حذف "${canalsData[index].name}"؟`)) {
+        canalsData.splice(index, 1);
+        persistData();
+      }
+    }
+
+    // تصدير ملف Excel مطابق للنموذج القياسي
+    function exportExcel() {
+      const rows = [
+        ['رقم', 'هندسة الري', 'اسم المجرى', 'الطول الكلى كم', 'الزمام', 'عرض القاع م', 'ميول جانبية', 'منسوب القاع', 'المناوبة', 'المقنن المائى', 'التصرف طبقا للمقنن المائى', 'نوع العمل الصناعى', 'الموقع الكيلومترى', 'حالة المنشأ', 'نزع ملكية بر ايمن', 'نزع ملكية بر ايسر']
+      ];
+
+      canalsData.forEach(c => {
+        const discharge = (parseFloat(c.zmam) || 0) * (parseFloat(c.waterDuty) || 0);
+        const structs = (c.structures && c.structures.length) ? c.structures : [{ type: '', km: '', condition: '' }];
+        structs.forEach((st, idx) => {
+          rows.push([
+            idx === 0 ? c.id : '',
+            idx === 0 ? c.district : '',
+            idx === 0 ? c.name : '',
+            idx === 0 ? c.length : '',
+            idx === 0 ? c.zmam : '',
+            idx === 0 ? c.bedWidth : '',
+            idx === 0 ? c.sideSlope : '',
+            idx === 0 ? c.bedLevel : '',
+            idx === 0 ? c.rotation : '',
+            idx === 0 ? c.waterDuty : '',
+            idx === 0 ? discharge : '',
+            st.type,
+            st.km,
+            st.condition,
+            idx === 0 ? c.rightBank : '',
+            idx === 0 ? c.leftBank : ''
+          ]);
+        });
+      });
+
+      const ws = XLSX.utils.aoa_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'قاعدة بيانات الترع');
+      XLSX.writeFile(wb, 'irrigation_canals_database.xlsx');
+    }
+
+    // استيراد ملف Excel
+    function importExcel(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const wb = XLSX.read(e.target.result, { type: 'binary' });
+        const sheet = wb.Sheets[wb.SheetNames[0]];
+        const json = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+        if (!json.length) return alert('الملف فارغ أو غير متوافق.');
+
+        const imported = [];
+        let lastCanal = null;
+
+        json.forEach(row => {
+          const name = String(row['اسم المجرى'] || '').trim();
+          const id = String(row['رقم'] || '').trim();
+          if (name || id) {
+            lastCanal = {
+              id: id || String(imported.length + 1),
+              district: String(row['هندسة الري'] || 'هندسة ري عامة').trim(),
+              name: name || `ترعة ${imported.length + 1}`,
+              length: parseFloat(row['الطول الكلى كم']) || 0,
+              zmam: parseFloat(row['الزمام']) || 0,
+              bedWidth: String(row['عرض القاع م'] || ''),
+              sideSlope: String(row['ميول جانبية'] || ''),
+              bedLevel: String(row['منسوب القاع'] || ''),
+              rotation: String(row['المناوبة'] || 'ثنائية'),
+              waterDuty: parseFloat(row['المقنن المائى']) || 45,
+              rightBank: String(row['نزع ملكية بر ايمن'] || ''),
+              leftBank: String(row['نزع ملكية بر ايسر'] || ''),
+              structures: []
+            };
+            imported.push(lastCanal);
+          }
+
+          const stType = String(row['نوع العمل الصناعى'] || '').trim();
+          const stKm = String(row['الموقع الكيلومترى'] || '').trim();
+          const stCond = String(row['حالة المنشأ'] || 'جيدة').trim();
+          if (lastCanal && (stType || stKm)) {
+            lastCanal.structures.push({ type: stType, km: stKm, condition: stCond });
+          }
+        });
+
+        if (imported.length > 0) {
+          canalsData = imported;
+          persistData();
+          alert(`تم استيراد ${imported.length} مجرى مائي بنجاح!`);
+        }
+      };
+      reader.readAsBinaryString(file);
+    }
+
+    // تصدير قاعدة البيانات بصيغة SQL علائقية
+    function exportSQL() {
+      let sql = `-- قاعدة بيانات الترع والمجاري المائية\n`;
+      sql += `CREATE TABLE canals (\n  canal_id VARCHAR(20) PRIMARY KEY,\n  district_name VARCHAR(100),\n  canal_name VARCHAR(150),\n  total_length_km DECIMAL(10,2),\n  command_area_feddan DECIMAL(12,2),\n  design_bed_width_m VARCHAR(20),\n  design_side_slopes VARCHAR(20),\n  design_bed_level VARCHAR(20),\n  rotation_system VARCHAR(50),\n  water_duty_per_feddan DECIMAL(10,2),\n  calculated_discharge DECIMAL(14,2),\n  right_bank_expropriation TEXT,\n  left_bank_expropriation TEXT\n);\n\n`;
+      sql += `CREATE TABLE hydraulic_structures (\n  structure_id INT AUTO_INCREMENT PRIMARY KEY,\n  canal_id VARCHAR(20),\n  structure_type VARCHAR(150),\n  km_location VARCHAR(30),\n  structural_condition VARCHAR(50),\n  FOREIGN KEY (canal_id) REFERENCES canals(canal_id)\n);\n\n`;
+
+      canalsData.forEach(c => {
+        const dis = (parseFloat(c.zmam) || 0) * (parseFloat(c.waterDuty) || 0);
+        sql += `INSERT INTO canals VALUES ('${c.id}', '${c.district}', '${c.name}', ${c.length}, ${c.zmam}, '${c.bedWidth}', '${c.sideSlope}', '${c.bedLevel}', '${c.rotation}', ${c.waterDuty}, ${dis}, '${c.rightBank}', '${c.leftBank}');\n`;
+        (c.structures || []).forEach(st => {
+          sql += `INSERT INTO hydraulic_structures (canal_id, structure_type, km_location, structural_condition) VALUES ('${c.id}', '${st.type}', '${st.km}', '${st.condition}');\n`;
+        });
+      });
+
+      const blob = new Blob([sql], { type: 'application/sql;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'irrigation_canals_schema.sql';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // تشغيل أولي
+    updateDistrictDropdown();
+    renderTable();
+  </script>
+</body>
+</html>
